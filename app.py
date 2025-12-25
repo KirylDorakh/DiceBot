@@ -1,6 +1,8 @@
-import telebot
-import random
 import os
+import random
+import logging
+
+import telebot
 from dotenv import load_dotenv
 
 load_dotenv()
@@ -9,45 +11,60 @@ TOKEN = os.getenv("BOT_TOKEN")
 if not TOKEN:
     raise RuntimeError("BOT_TOKEN is not set")
 
+# Logging
+logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
+
 bot = telebot.TeleBot(TOKEN)
 
-keyboard1 = telebot.types.ReplyKeyboardMarkup(True)
-keyboard1.add('1d4', '1d6', '1d8', '1d10', '1d12', '1d20', '2d20+', '2d20-', '1d100')
+# Keyboard
+keyboard = telebot.types.ReplyKeyboardMarkup(resize_keyboard=True)
+keyboard.add('1d4', '1d6', '1d8', '1d10', '1d12', '1d20', '2d20+', '2d20-')
 
 
-def random_dice(text):
-    num = random.randint(1, int(text[2:]))
-    return num
+def roll_dice(text: str):
+    # text like "1d20"
+    sides = int(text[2:])
+    return random.randint(1, sides)
 
 
 @bot.message_handler(commands=['start', 'help'])
 def handle_start_help(message):
-    print(message)
-    bot.send_message(message.chat.id, f'Ход', reply_markup=keyboard1)
+    bot.send_message(
+        message.chat.id,
+        f'Dice bot is ready 🎲\nChoose a roll',
+        reply_markup=keyboard)
 
 
 @bot.message_handler(content_types=['text'])
-def send_message(message):
-    text = message.text
-    if text[0] == '1':
-        print(text)
-        num = random_dice(text)
-        print('num = ', num)
-        bot.reply_to(message, num)
-    elif text[0] == '2':
-        num_1 = random.randint(1, 20)
-        print('num_1 = ', num_1)
-        num_2 = random.randint(1, 20)
-        print('num_2 = ', num_2)
-        if text[-1] == '+':
-            highest = num_1 if num_1 > num_2 else num_2
-            bot.reply_to(message, f'первый: {num_1}, второй: {num_2},'
-                                  f'\nнаибольшее: {highest}')
-        elif text[-1] == '-':
-            lowest =  num_1 if num_1 < num_2 else num_2
-            bot.reply_to(message, f'первый: {num_1}, второй: {num_2},'
-                                  f'\nнаименьшее: {lowest}')
+def handle_text(message):
+    text = (message.text or "").strip().lower()
+
+    try:
+        if text.startswith("1d") and text[2:].isdigit():
+            bot.reply_to(message, str(roll_dice(text)))
+            return
+
+        if text in ("2d20+", "2d20-"):
+            a = random.randint(1, 20)
+            b = random.randint(1, 20)
+            chosen = max(a, b) if text.endswith("+") else min(a, b)
+            label = "highest" if text.endswith("+") else "lowest"
+            bot.reply_to(message, f"first {a}, second: {b}\n{label}: {chosen}")
+            return
+
+        # Unknown input
+        bot.reply_to(
+            message,
+            "I didn't understand. Use the keyboard buttons(e.g. 1d20)",
+            reply_markup=keyboard,
+        )
+
+    except Exception as e:
+        logging.exception("Error handling message")
+        bot.reply_to(message, f"Error: {e}")
 
 
 
-bot.polling(none_stop=True)
+if __name__ == "__main__":
+    bot.remove_webhook()
+    bot.infinity_polling(skip_pending=True)
