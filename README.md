@@ -41,7 +41,8 @@ pip install -r requirements.txt
 ```
 
 ### 4) Configure environment variables
-```bash
+Create a `.env` file in the project root:
+```dotenv
 BOT_TOKEN=your_telegram_bot_token
 ```
 
